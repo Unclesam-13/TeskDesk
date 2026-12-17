@@ -44,18 +44,22 @@ jobs:
 
       - name: Build installer
         run: |
-          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $iscc) {
-            choco install innosetup -y --no-progress | Out-Null
-            $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1 -ExpandProperty FullName
+          function Find-Iscc { Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
+          function Find-Isl($iscc) { if ($iscc) { Join-Path (Split-Path $iscc) 'Languages\ChineseSimplified.isl' } }
+          $iscc = Find-Iscc
+          # Chinese Simplified ships with Inno Setup 6.5+; upgrade if the preinstalled one is older
+          if (-not $iscc -or -not (Test-Path (Find-Isl $iscc))) {
+            choco upgrade innosetup -y --no-progress | Out-Null
+            $iscc = Find-Iscc
           }
           "Using $iscc"
-          $isl = Join-Path (Split-Path $iscc) 'Languages\ChineseSimplified.isl'
+          $isl = Find-Isl $iscc
           if (Test-Path $isl) { Copy-Item $isl packaging/ }
           else {
-            try { Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl" -OutFile packaging/ChineseSimplified.isl }
+            try { Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/jrsoftware/issrc/refs/heads/main/Files/Languages/ChineseSimplified.isl" -OutFile packaging/ChineseSimplified.isl }
             catch { Write-Warning "Chinese language file not found; installer will be in English." }
           }
+          if (Test-Path packaging/ChineseSimplified.isl) { "Installer language: Chinese Simplified" }
           $ver = (Get-Content packaging/VERSION -Raw).Trim()
           & $iscc "/DAppVersion=$ver" packaging/taskdesk.iss
           if ($LASTEXITCODE -ne 0 -and (Test-Path packaging/ChineseSimplified.isl)) {
