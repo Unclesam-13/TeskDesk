@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>任务台</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1 class="brand"><img src="/icon.svg" alt="" width="22" height="22">任务台</h1>
+    <button id="periodChip" class="period" type="button" aria-haspopup="menu">本时段</button>
+    <span id="saveState" class="save-state" hidden>未保存</span>
+    <div class="top-actions">
+      <button id="openHistory" class="ghost" type="button">历史</button>
+      <button id="openSettings" class="ghost" type="button">设置</button>
+    </div>
+  </header>
+
+  <nav id="filters" class="filters" aria-label="按项目筛选"></nav>
+
+  <main id="board" class="board">
+    <section id="checkin" class="checkin" hidden aria-live="polite"></section>
+
+    <section class="group" id="g-doing">
+      <h2>进行中<span class="count"></span></h2>
+      <ul class="list" id="list-doing"></ul>
+    </section>
+
+    <section class="group" id="g-todo">
+      <h2>待办<span class="count"></span></h2>
+      <ul class="list" id="list-todo"></ul>
+    </section>
+
+    <div id="empty" class="empty" hidden></div>
+
+    <section class="group done" id="g-done">
+      <button id="toggleDone" class="done-toggle" type="button" aria-expanded="false">已完成<span class="count"></span></button>
+      <ul class="list" id="list-done" hidden></ul>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<footer class="dock" id="dock">
+  <div id="voiceStatus" class="voice-status" hidden></div>
+  <div class="dock-row">
+    <button id="mic" class="mic" type="button" aria-label="开始说话（空格键也可以）" title="点一下开始说话，再点一下结束（空格键也可以）">
+      <svg class="i-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+      <span class="spin" aria-hidden="true"></span>
+    </button>
+
+    <form id="addForm" class="add" autocomplete="off">
+      <input id="addInput" type="text" enterkeyhint="done" placeholder="写一句，回车添加" aria-label="新任务">
+      <button type="button" id="aiBtn" class="ai" title="把这句话交给 AI 整理成任务（也能说做完了哪些、删掉哪些）">AI 整理</button>
+    </form>
+
+    <div id="recPanel" class="rec-panel" hidden>
+      <div class="bars" id="bars" aria-hidden="true"></div>
+      <span class="rec-time" id="recTime">0:00</span>
+      <span class="rec-hint">在听，说完点红色按钮</span>
+      <button type="button" id="recCancel" class="ghost small">取消</button>
+    </div>
+
+    <button id="sortBtn" class="sort" type="button" title="让 AI 给没做完的任务排先后">AI 排序</button>
+  </div>
+</footer>
+
+<div id="menu" class="menu" role="menu" hidden></div>
+<div id="scrim" class="scrim" hidden></div>
+<aside id="drawer" class="drawer" hidden aria-labelledby="drawerTitle" role="dialog">
+  <div class="drawer-head">
+    <h2 id="drawerTitle"></h2>
+    <button id="closeDrawer" class="ghost" type="button">关闭</button>
+  </div>
+  <div id="drawerBody" class="drawer-body"></div>
+</aside>
+
+<script src="/app.js"></script>
+</body>
+</html>

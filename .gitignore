@@ -1,0 +1,5 @@
+# 本地数据和 API Key，不要上传
+data/
+__pycache__/
+*.pyc
+.DS_Store
