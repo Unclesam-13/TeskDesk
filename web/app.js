@@ -698,12 +698,18 @@ function openSettings() {
       <label class="field">DeepSeek 模型<input name="deepseek_model" value="${esc(K.deepseek_model)}"></label>
       <label class="field">网络代理（可留空，例如 http://127.0.0.1:7890）<input name="proxy" value="${esc(K.proxy)}"></label>
     </details>
+    <div class="set-sec">
+      <h3>程序</h3>
+      <p>数据保存在：${esc(K.dataDir || 'data 文件夹')}</p>
+      <div class="key-row"><button type="button" data-quit>退出任务台</button><span class="msg">退出后，再双击任务台图标就能打开</span></div>
+    </div>
     <div class="form-foot"><button type="submit" class="primary">保存</button><span class="msg" id="msg-save"></span></div>
   </form>`);
   const form = $('#setForm');
   form.addEventListener('submit', async e => { e.preventDefault(); if (await saveSettings(form)) { closeDrawer(); toast('设置已保存。'); } });
   form.addEventListener('click', async e => {
     const tb = e.target.closest('[data-test]'), cb = e.target.closest('[data-clear]');
+    if (e.target.closest('[data-quit]')) { await quitApp(); return; }
     if (tb) {
       const which = tb.dataset.test, msg = $('#msg-' + which);
       msg.className = 'msg'; msg.textContent = '测试中…';
@@ -716,6 +722,13 @@ function openSettings() {
       openSettings(); render();
     }
   });
+}
+
+async function quitApp() {
+  clearTimeout(saveTimer);
+  try { await save(); } catch { /* ignore */ }
+  try { await api('/api/quit', {}); } catch { /* 已经关了 */ }
+  document.body.innerHTML = '<div class="page"><div class="empty"><strong>任务台已退出</strong>可以关掉这个页面了。要再用，双击任务台图标就能打开。</div></div>';
 }
 
 async function saveSettings(form) {

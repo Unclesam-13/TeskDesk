@@ -23,12 +23,25 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
+FROZEN = getattr(sys, "frozen", False)  # 打包成 exe 时为 True
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-WEB_DIR = os.path.join(APP_DIR, "web")
-DATA_DIR = os.environ.get("TASKDESK_DATA") or os.path.join(APP_DIR, "data")
+WEB_DIR = os.path.join(getattr(sys, "_MEIPASS", APP_DIR), "web")
+
+
+def _default_data_dir():
+    if not FROZEN:
+        return os.path.join(APP_DIR, "data")
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local")
+        return os.path.join(base, "TaskDesk", "data")
+    return os.path.join(os.path.expanduser("~"), ".taskdesk", "data")
+
+
+DATA_DIR = os.environ.get("TASKDESK_DATA") or _default_data_dir()
 STATE_FILE = os.path.join(DATA_DIR, "tasks.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
+SERVER_FILE = os.path.join(DATA_DIR, "server.json")
 DEFAULT_PORT = int(os.environ.get("TASKDESK_PORT") or 8765)
 MAX_BODY = 30 * 1024 * 1024
 
@@ -60,6 +73,7 @@ DEFAULT_STATE = {
 
 LOCK = threading.Lock()
 PORT = DEFAULT_PORT
+QUIT_HOOKS = []  # 退出时要做的事（关服务器、关托盘图标）
 
 
 class AppError(Exception):
@@ -151,17 +165,21 @@ def public_settings():
         "deepseek_base": s["deepseek_base"],
         "deepseek_model": s["deepseek_model"],
         "proxy": s["proxy"],
+        "packaged": bool(FROZEN),
+        "dataDir": DATA_DIR,
     }
 
 
 # ---------------------------------------------------------------- outbound http
 
 def _ssl_context():
+    ctx = ssl.create_default_context()  # Windows 上会读系统证书
     try:
-        import certifi  # 有就用，没有也行
-        return ssl.create_default_context(cafile=certifi.where())
+        import certifi  # 有就再加一份，没有也行
+        ctx.load_verify_locations(certifi.where())
     except Exception:
-        return ssl.create_default_context()
+        pass
+    return ctx
 
 
 def _opener(proxy):
@@ -569,6 +587,9 @@ class Handler(BaseHTTPRequestHandler):
             return interpret(body)
         if path == "/api/ai/sort":
             return sort_tasks(body)
+        if path == "/api/quit":
+            threading.Timer(0.3, quit_app).start()
+            return {"ok": True}
         raise AppError("没有这个接口。", 404)
 
 
@@ -593,15 +614,102 @@ def already_running(port):
         return False
 
 
+def running_url():
+    """已经有一个任务台在跑的话，返回它的地址。"""
+    ports = [DEFAULT_PORT]
+    try:
+        with open(SERVER_FILE, "r", encoding="utf-8") as f:
+            p = int(json.load(f).get("port") or 0)
+            if p and p not in ports:
+                ports.insert(0, p)
+    except Exception:
+        pass
+    for p in ports:
+        if already_running(p):
+            return f"http://127.0.0.1:{p}/"
+    return None
+
+
+def quit_app():
+    for fn in list(QUIT_HOOKS):
+        try:
+            fn()
+        except Exception:
+            pass
+
+
+def _quiet_streams():
+    """无窗口运行时没有控制台，把输出写进日志文件，免得报错。"""
+    if sys.stdout is None or sys.stderr is None:
+        try:
+            log = open(os.path.join(DATA_DIR, "taskdesk.log"), "a", encoding="utf-8", buffering=1)
+        except OSError:
+            log = open(os.devnull, "w")
+        if sys.stdout is None:
+            sys.stdout = log
+        if sys.stderr is None:
+            sys.stderr = log
+
+
+def _tray_image():
+    from PIL import Image
+    for name in ("icon.png",):
+        path = os.path.join(WEB_DIR, name)
+        if os.path.exists(path):
+            return Image.open(path)
+    return Image.new("RGB", (64, 64), (28, 42, 58))
+
+
+def run_tray(url):
+    """托盘图标：双击打开，右键可以退出。成功返回 True。"""
+    try:
+        import pystray
+    except Exception:
+        return False
+    icon = pystray.Icon(
+        "TaskDesk",
+        _tray_image(),
+        "任务台",
+        pystray.Menu(
+            pystray.MenuItem("打开任务台", lambda i, it: webbrowser.open(url), default=True),
+            pystray.MenuItem("数据文件夹", lambda i, it: _open_folder(DATA_DIR)),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("退出", lambda i, it: quit_app()),
+        ),
+    )
+    QUIT_HOOKS.append(icon.stop)
+    try:
+        icon.run()
+        return True
+    except Exception as e:
+        print("托盘图标启动失败：", e)
+        QUIT_HOOKS.remove(icon.stop)
+        return False
+
+
+def _open_folder(path):
+    try:
+        if os.name == "nt":
+            os.startfile(path)  # noqa
+        elif sys.platform == "darwin":
+            os.system(f'open "{path}"')
+        else:
+            os.system(f'xdg-open "{path}"')
+    except Exception:
+        pass
+
+
 def main():
     global PORT
     os.makedirs(DATA_DIR, exist_ok=True)
+    _quiet_streams()
     no_open = "--no-open" in sys.argv
+    use_tray = (FROZEN or "--tray" in sys.argv) and "--no-tray" not in sys.argv
+    # 本机请求不走代理
+    urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
     # 已经开着就直接打开页面，不再起第二个
-    proxy_off = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    urllib.request.install_opener(proxy_off)
-    if already_running(DEFAULT_PORT):
-        url = f"http://127.0.0.1:{DEFAULT_PORT}/"
+    url = running_url()
+    if url:
         print("任务台已经在运行：" + url)
         if not no_open:
             webbrowser.open(url)
@@ -609,17 +717,38 @@ def main():
     PORT = find_port(DEFAULT_PORT)
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = f"http://127.0.0.1:{PORT}/"
+    try:
+        _write_json(SERVER_FILE, {"port": PORT, "pid": os.getpid()})
+    except OSError:
+        pass
     print("=" * 46)
     print(" 任务台 已启动： " + url)
     print(" 数据保存在： " + DATA_DIR)
-    print(" 关掉这个窗口（或按 Ctrl+C）就会停止")
+    print(" 关掉这个窗口（或按 Ctrl+C）就会停止" if not use_tray else " 在右下角托盘图标上右键可以退出")
     print("=" * 46)
     if not no_open:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+
+    stopped = threading.Event()
+
+    def stop_server():
+        stopped.set()
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+
+    QUIT_HOOKS.insert(0, stop_server)
+    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    server_thread.start()
     try:
-        httpd.serve_forever()
+        if not (use_tray and run_tray(url)):
+            # 没有托盘：一直跑，直到按 Ctrl+C 或在页面里点“退出程序”
+            while not stopped.wait(0.5):
+                pass
     except KeyboardInterrupt:
         print("\n已停止。")
+    finally:
+        quit_app()
+        server_thread.join(timeout=3)
+        httpd.server_close()
 
 
 if __name__ == "__main__":

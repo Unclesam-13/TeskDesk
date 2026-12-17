@@ -12,7 +12,18 @@
 - **时段记忆**：离开一段时间（默认 3 小时）再回来就算新时段，上次没做完的会列在最上面，一点就能更新。
 - **历史**：每个时段新增、完成、删除了什么都有记录，删错的能恢复。
 
-## 启动
+## Windows 下载
+
+到 [Releases](https://github.com/Unclesam-13/TeskDesk/releases/latest) 下载：
+
+- **TaskDesk-Setup.exe**（推荐）：安装版，开始菜单和桌面都有图标，可以选开机自动启动。
+- **TaskDesk-portable.exe**：免安装，双击就能用。
+
+都不用装 Python。第一次运行如果提示“Windows 已保护你的电脑”，点 **更多信息 → 仍要运行**（程序没有买代码签名）。运行后右下角托盘有图标：双击打开，右键退出。数据在 `%LOCALAPPDATA%\TaskDesk\data`。
+
+每次往 main 推代码，GitHub Actions 会自动重新打包（见 `.github/workflows/build-windows.yml`）。改版本号就改 `packaging/VERSION`。
+
+## 从源码运行
 
 需要 Python 3.8 或更新，不用装别的库。
 
@@ -29,7 +40,7 @@
 - OpenAI API Key：语音转文字
 - DeepSeek API Key：整理任务、标完成和删除、AI 排序
 
-填完点“保存并测试”。都不填也能手动加任务。Key 只保存在本机的 `data/settings.json`，这个文件夹已经写进 `.gitignore`，不会被传到 GitHub。
+填完点“保存并测试”。都不填也能手动加任务。Key 只保存在本机（源码运行时在 `data/settings.json`，安装版在 `%LOCALAPPDATA%\TaskDesk\data`），这个文件夹已经写进 `.gitignore`，不会被传到 GitHub。
 
 ## 数据
 

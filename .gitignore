@@ -3,3 +3,10 @@ data/
 __pycache__/
 *.pyc
 .DS_Store
+build/
+build-portable/
+dist/
+dist-portable/
+dist-installer/
+*.spec
+packaging/ChineseSimplified.isl
